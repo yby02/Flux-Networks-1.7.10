@@ -1,0 +1,21 @@
+{
+  "modListVersion": 2,
+  "modList": [{
+    "modid": "${modId}",
+    "name": "${modName}",
+    "description": "Wireless Energy Networks.\n\nUnofficial port of Flux Networks 4.1 (1.12.2) to Minecraft 1.7.10.",
+    "version": "${modVersion}",
+    "mcversion": "${minecraftVersion}",
+    "url": "https://github.com/SonarSonic/Flux-Networks",
+    "updateUrl": "",
+    "authorList": ["Sonar Sonic", "BloCamLimb", "yby02/2zd", "kupa"],
+    "credits": "Original mod by Sonar Sonic and BloCamLimb (MIT; GUI designs and GUI resources (C) BloCamLimb).",
+    "logoFile": "",
+    "screenshots": [],
+    "parent": "",
+    "requiredMods": [],
+    "dependencies": [],
+    "dependants": [],
+    "useDependencyInformation": false
+  }]
+}

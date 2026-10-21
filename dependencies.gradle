@@ -1,0 +1,65 @@
+/*
+ * Flux Networks 1.7.10 的依赖。
+ *  - 必需：只有 Forge（与 1.12.2 原版一致，没有前置）。
+ *  - 可选（软依赖，编译期可见，运行时用 Loader.isModLoaded / @Optional 门控）：RF API、IC2、GT5、OpenComputers、Baubles、Waila、NEI。
+ *  - 仅开发期测试（runClient/runServer 中加载，不发布为依赖）：EnderIO 等，用于实测能量收发。
+ */
+dependencies {
+    // ---- 编译期注解（运行时不需要） ----
+    compileOnly("org.jetbrains:annotations:26.0.1")
+    compileOnly("com.google.code.findbugs:jsr305:3.0.2")
+
+    // ---- 可选：能量 ----
+    // RF 能量 API（CoFHLib 内含 cofh.api.energy）；运行时由安装了 RF API 的模组提供，代码中用 @Optional 软依赖
+    compileOnly(rfg.deobf("curse.maven:cofh-lib-220333:2388748"))
+    // IC2 EU 能量 API
+    compileOnly("net.industrial-craft:industrialcraft-2:2.2.828-experimental:dev") { transitive = false }
+    // GregTech 5（GTNH GT5-Unofficial）：GT EU 直连（IEnergyConnected）
+    compileOnly("com.github.GTNewHorizons:GT5-Unofficial:5.09.54.238:dev") { transitive = false }
+    // GT5 tile interfaces extend GTNHLib's CapabilityProvider; needed on the compile classpath only
+    compileOnly("com.github.GTNewHorizons:GTNHLib:0.11.54:dev") { transitive = false }
+    // only for the dev self test, which calls GT's IMetaTileEntity (it extends a ModularUI2 interface)
+    compileOnly("com.github.GTNewHorizons:ModularUI2:2.3.92-1.7.10:dev") { transitive = false }
+
+    // ---- 可选：其他联动 ----
+    compileOnly("com.github.GTNewHorizons:OpenComputers:1.12.64-GTNH:api") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:Baubles-Expanded:2.2.25-GTNH:dev") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:waila:1.19.34:dev") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:NotEnoughItems:2.8.162-GTNH:dev") { transitive = false }
+    compileOnly("com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev") { transitive = false }
+    // Angelica：只用到 ThreadSafeISBRH 注解；运行时缺少注解类时注解被忽略
+    compileOnly("com.github.GTNewHorizons:Angelica:2.2.35:dev") { transitive = false }
+
+    // ---- 开发环境运行 ----
+    // GTNHLib（连同它带的 UniMixins）：EnderIO / EnderCore 等 GTNH 模组运行时需要；Flux 本身不依赖它
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:GTNHLib:0.11.54:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:NotEnoughItems:2.8.162-GTNH:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:waila:1.19.34:dev") { transitive = false }
+    // EnderIO（GTNH）：RF 发电机 / 电容库 / 导线，用于实测 RF 收发；它带着 RF API
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:EnderIO:2.10.49:dev") { transitive = false }
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:EnderCore:0.5.15:dev") { transitive = false }
+    runtimeOnlyNonPublishable(rfg.deobf("curse.maven:cofh-lib-220333:2388748"))
+    // IC2 experimental：实测 EU 输入 / 输出与电动物品无线充电
+    runtimeOnlyNonPublishable("net.industrial-craft:industrialcraft-2:2.2.828-experimental:dev") { transitive = false }
+    // Baubles-Expanded：实测饰品栏无线充电（-PfluxBaubles=true）
+    if (project.findProperty("fluxBaubles") == "true") {
+        runtimeOnlyNonPublishable("com.github.GTNewHorizons:Baubles-Expanded:2.2.25-GTNH:dev") { transitive = false }
+    }
+    // OpenComputers（-PfluxOC=true）
+    if (project.findProperty("fluxOC") == "true") {
+        runtimeOnlyNonPublishable("com.github.GTNewHorizons:OpenComputers:1.12.64-GTNH:dev") { transitive = false }
+    }
+    // GregTech 5 及其运行依赖（-PfluxGT=true）；EndlessIDs 会改写存档格式，测试脚本对 GT 使用单独存档
+    if (project.findProperty("fluxGT") == "true") {
+        runtimeOnlyNonPublishable("com.github.GTNewHorizons:GT5-Unofficial:5.09.54.238:dev")
+    }
+    // Angelica（-PfluxAngelica=true）
+    if (project.findProperty("fluxAngelica") == "true") {
+        runtimeOnlyNonPublishable("com.github.GTNewHorizons:Angelica:2.2.35:dev")
+    }
+
+    // ---- 单元测试（纯逻辑：传输调度、优先级分组、NBT 读写） ----
+    testImplementation(platform("org.junit:junit-bom:5.10.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}

@@ -1,0 +1,12 @@
+// 移植期间一次性看到全部编译错误，便于批量修复
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xmaxerrs', '5000', '-Xmaxwarns', '0']
+}
+
+tasks.named('test', Test).configure {
+    useJUnitPlatform()
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat 'full'
+    }
+}
