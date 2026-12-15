@@ -16,6 +16,7 @@ import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.CraftingManager;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
@@ -34,11 +35,13 @@ import sonar.fluxnetworks.FluxNetworks;
 import sonar.fluxnetworks.api.gui.EnumFeedbackInfo;
 import sonar.fluxnetworks.api.network.AccessLevel;
 import sonar.fluxnetworks.api.network.IFluxNetwork;
+import sonar.fluxnetworks.api.network.NetworkMember;
 import sonar.fluxnetworks.api.network.NetworkSettings;
 import sonar.fluxnetworks.api.network.SecurityType;
 import sonar.fluxnetworks.api.utils.EnergyType;
 import sonar.fluxnetworks.api.utils.NBTUtils;
 import sonar.fluxnetworks.common.connection.FluxNetworkCache;
+import sonar.fluxnetworks.common.connection.FluxNetworkServer;
 import sonar.fluxnetworks.common.connection.NetworkStatistics;
 import sonar.fluxnetworks.common.core.EntityFireItem;
 import sonar.fluxnetworks.common.core.FluxUtils;
@@ -593,6 +596,45 @@ public final class DevSelfTest {
             IMessage right = PacketTileHandler.handleSetNetworkPacket(other, stranger, PacketTileHandler.getSetNetworkPacket(id[0], "secret1"));
             check("ops.join.password", feedback(noPass) == EnumFeedbackInfo.PASSWORD_REQUIRE.ordinal() && feedback(wrong) == EnumFeedbackInfo.REJECT.ordinal()
                     && feedback(right) == EnumFeedbackInfo.SUCCESS.ordinal(), "feedback " + feedback(noPass) + "/" + feedback(wrong) + "/" + feedback(right));
+            // network members: a user can be promoted to admin, members do not need the password
+            IFluxNetwork memberNetwork = FluxNetworkCache.instance.getNetwork(id[0]);
+            List<NetworkMember> memberList = memberNetwork.getSetting(NetworkSettings.NETWORK_PLAYERS);
+            UUID strangerUUID = EntityPlayer.func_146094_a(stranger.getGameProfile());
+            memberList.add(NetworkMember.createNetworkMember(stranger, AccessLevel.USER));
+            EnumFeedbackInfo promoted = PacketGeneralHandler.changePermission(memberNetwork, owner, strangerUUID, 1);
+            check("ops.member.admin", promoted == EnumFeedbackInfo.SUCCESS
+                    && memberNetwork.getMemberPermission(stranger) == AccessLevel.ADMIN, "feedback " + promoted);
+            EnumFeedbackInfo repeated = PacketGeneralHandler.changePermission(memberNetwork, owner, strangerUUID, 0);
+            int strangerEntries = 0;
+            for (NetworkMember m : memberList) {
+                if (m.getPlayerUUID().equals(strangerUUID)) {
+                    strangerEntries++;
+                }
+            }
+            check("ops.member.duplicate", repeated == EnumFeedbackInfo.SUCCESS && strangerEntries == 1
+                    && memberNetwork.getMemberPermission(stranger) == AccessLevel.ADMIN, "entries " + strangerEntries);
+            EnumFeedbackInfo stolen = PacketGeneralHandler.changePermission(memberNetwork, stranger,
+                    EntityPlayer.func_146094_a(owner.getGameProfile()), 4);
+            check("ops.member.transfer.denied", stolen == EnumFeedbackInfo.NO_OWNER
+                    && memberNetwork.getMemberPermission(owner) == AccessLevel.OWNER, "feedback " + stolen);
+            TileFluxCore memberPoint = place(RegistryBlocks.FLUX_POINT, 0, bx + 8, by, z(area, 0));
+            IMessage memberJoin = PacketTileHandler.handleSetNetworkPacket(memberPoint, stranger, PacketTileHandler.getSetNetworkPacket(id[0], ""));
+            check("ops.member.no.password", feedback(memberJoin) == EnumFeedbackInfo.SUCCESS.ordinal(), "feedback " + feedback(memberJoin));
+            // duplicate UUIDs in old saves are merged and must never break the permission lookup
+            NBTTagList duplicateList = new NBTTagList();
+            duplicateList.appendTag(NetworkMember.createNetworkMember(stranger, AccessLevel.USER).writeNetworkNBT(new NBTTagCompound()));
+            duplicateList.appendTag(NetworkMember.createNetworkMember(stranger, AccessLevel.ADMIN).writeNetworkNBT(new NBTTagCompound()));
+            NBTTagCompound duplicateTag = new NBTTagCompound();
+            duplicateTag.setTag(FluxNetworkData.PLAYER_LIST, duplicateList);
+            FluxNetworkServer testNetwork = new FluxNetworkServer(9999, "SelfTest Duplicate", SecurityType.ENCRYPTED, 0,
+                    new UUID(0, 0), EnergyType.RF, "x");
+            FluxNetworkData.readPlayers(testNetwork, duplicateTag);
+            check("ops.member.dedupe", testNetwork.getSetting(NetworkSettings.NETWORK_PLAYERS).size() == 1
+                    && testNetwork.getMemberPermission(stranger) == AccessLevel.ADMIN,
+                    "size " + testNetwork.getSetting(NetworkSettings.NETWORK_PLAYERS).size());
+            testNetwork.getSetting(NetworkSettings.NETWORK_PLAYERS).add(NetworkMember.createNetworkMember(stranger, AccessLevel.USER));
+            check("ops.member.duplicate.lookup", testNetwork.getMemberPermission(stranger) == AccessLevel.ADMIN,
+                    "permission " + testNetwork.getMemberPermission(stranger));
             // one controller per network
             TileFluxCore c1 = place(RegistryBlocks.FLUX_CONTROLLER, 0, bx + 3, by, z(area, 3));
             join(c1, id[0]);

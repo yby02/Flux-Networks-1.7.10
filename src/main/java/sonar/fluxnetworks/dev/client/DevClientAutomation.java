@@ -1,5 +1,6 @@
 package sonar.fluxnetworks.dev.client;
 
+import com.mojang.authlib.GameProfile;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -15,12 +16,17 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ScreenShotHelper;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import sonar.fluxnetworks.FluxNetworks;
 import sonar.fluxnetworks.api.gui.EnumNavigationTabs;
+import sonar.fluxnetworks.api.network.AccessLevel;
 import sonar.fluxnetworks.api.network.IFluxNetwork;
+import sonar.fluxnetworks.api.network.NetworkMember;
+import sonar.fluxnetworks.api.network.NetworkSettings;
 import sonar.fluxnetworks.api.network.SecurityType;
 import sonar.fluxnetworks.api.utils.EnergyType;
 import sonar.fluxnetworks.client.gui.basic.GuiFluxCore;
@@ -49,6 +55,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
@@ -60,6 +67,7 @@ import java.util.function.Predicate;
 public final class DevClientAutomation {
 
     private static final String WORLD_FOLDER = "flux-autotest";
+    private static final UUID PERMISSION_TARGET = UUID.nameUUIDFromBytes("FluxPermissionTarget".getBytes(StandardCharsets.UTF_8));
 
     private final String scenario;
     private final boolean exitWhenDone;
@@ -438,15 +446,46 @@ public final class DevClientAutomation {
             result(stats.fluxPlugCount == 1 && stats.fluxControllerCount == 1, "statistics on the client: plugs " + stats.fluxPlugCount + " controllers " + stats.fluxControllerCount);
             result(sonar.fluxnetworks.client.FluxColorHandler.nameCache.containsKey(packetNetwork), "colour cache: " + sonar.fluxnetworks.client.FluxColorHandler.nameCache.get(packetNetwork));
         });
-        // CHANGE_PERMISSION (PacketGeneral): make the owner an admin, then transfer the ownership back
+        // CHANGE_PERMISSION (PacketGeneral): promote another member to admin and back to user
+        step("permission: add target", 20, () -> DevServerTasks.submit(() -> {
+            WorldServer world = (WorldServer) serverPlayer().worldObj;
+            FakePlayer target = FakePlayerFactory.get(world, new GameProfile(PERMISSION_TARGET, "FluxPermissionTarget"));
+            FluxNetworkCache.instance.getNetwork(packetNetwork).getSetting(NetworkSettings.NETWORK_PLAYERS)
+                    .add(NetworkMember.createNetworkMember(target, AccessLevel.USER));
+        }));
         step("permission: admin", 20, () -> send(new sonar.fluxnetworks.common.network.PacketGeneral.GeneralMessage(sonar.fluxnetworks.common.network.PacketGeneralType.CHANGE_PERMISSION,
+                PacketGeneralHandler.getChangePermissionPacket(packetNetwork, PERMISSION_TARGET, 1))));
+        step("check admin", 0, () -> DevServerTasks.submit(() -> {
+            List<NetworkMember> members = FluxNetworkCache.instance.getNetwork(packetNetwork).getSetting(NetworkSettings.NETWORK_PLAYERS);
+            long count = 0;
+            boolean admin = false;
+            for (NetworkMember member : members) {
+                if (member.getPlayerUUID().equals(PERMISSION_TARGET)) {
+                    count++;
+                    admin |= member.getAccessPermission() == AccessLevel.ADMIN;
+                }
+            }
+            result(admin && count == 1, "change permission: entries " + count + " admin " + admin);
+        }));
+        step("permission: user", 20, () -> send(new sonar.fluxnetworks.common.network.PacketGeneral.GeneralMessage(sonar.fluxnetworks.common.network.PacketGeneralType.CHANGE_PERMISSION,
+                PacketGeneralHandler.getChangePermissionPacket(packetNetwork, PERMISSION_TARGET, 2))));
+        step("check user", 0, () -> DevServerTasks.submit(() -> {
+            List<NetworkMember> members = FluxNetworkCache.instance.getNetwork(packetNetwork).getSetting(NetworkSettings.NETWORK_PLAYERS);
+            boolean user = members.stream().anyMatch(m -> m.getPlayerUUID().equals(PERMISSION_TARGET)
+                    && m.getAccessPermission() == AccessLevel.USER);
+            result(user, "set user: " + members.stream().filter(m -> m.getPlayerUUID().equals(PERMISSION_TARGET)).findFirst().orElse(null));
+        }));
+        step("permission: remove", 20, () -> send(new sonar.fluxnetworks.common.network.PacketGeneral.GeneralMessage(sonar.fluxnetworks.common.network.PacketGeneralType.CHANGE_PERMISSION,
+                PacketGeneralHandler.getChangePermissionPacket(packetNetwork, PERMISSION_TARGET, 3))));
+        step("check remove", 0, () -> DevServerTasks.submit(() -> {
+            List<NetworkMember> members = FluxNetworkCache.instance.getNetwork(packetNetwork).getSetting(NetworkSettings.NETWORK_PLAYERS);
+            result(members.stream().noneMatch(m -> m.getPlayerUUID().equals(PERMISSION_TARGET)), "cancel membership: target removed");
+        }));
+        // a stale request must not demote the owner
+        step("permission: owner self", 20, () -> send(new sonar.fluxnetworks.common.network.PacketGeneral.GeneralMessage(sonar.fluxnetworks.common.network.PacketGeneralType.CHANGE_PERMISSION,
                 PacketGeneralHandler.getChangePermissionPacket(packetNetwork, mc().thePlayer.getUniqueID(), 1))));
-        step("check admin", 0, () -> DevServerTasks.submit(() -> result(FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer())
-                == sonar.fluxnetworks.api.network.AccessLevel.ADMIN, "change permission: player is " + FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer()))));
-        step("permission: owner", 20, () -> send(new sonar.fluxnetworks.common.network.PacketGeneral.GeneralMessage(sonar.fluxnetworks.common.network.PacketGeneralType.CHANGE_PERMISSION,
-                PacketGeneralHandler.getChangePermissionPacket(packetNetwork, mc().thePlayer.getUniqueID(), 4))));
-        step("check owner", 0, () -> DevServerTasks.submit(() -> result(FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer())
-                == sonar.fluxnetworks.api.network.AccessLevel.OWNER, "transfer ownership: player is " + FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer()))));
+        step("check owner self", 0, () -> DevServerTasks.submit(() -> result(FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer())
+                == AccessLevel.OWNER, "owner self-demotion: player is " + FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer()))));
         // the permission request needs an open GUI (PacketGUIPermission sets its access level)
         step("open plug gui", 30, () -> DevServerTasks.submit(() -> serverPlayer().openGui(FluxNetworks.instance, 0, serverPlayer().worldObj, ox, oy, oz)));
         step("permission request", 20, () -> send(new sonar.fluxnetworks.common.network.PacketPermissionRequest.PermissionRequestMessage(packetNetwork, mc().thePlayer.getUniqueID())));

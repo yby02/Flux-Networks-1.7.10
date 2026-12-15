@@ -32,8 +32,10 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Save network data to local. Only on server side
@@ -177,13 +179,20 @@ public class FluxNetworkData extends WorldSavedData {
         if(!nbt.hasKey(PLAYER_LIST)) {
             return;
         }
-        List<NetworkMember> a = new ArrayList<>();
+        // Old versions could add the same player twice (a double click on the member button was enough).
+        // Duplicate UUIDs broke Collectors.toMap in the permission lookup, so merge them here and keep
+        // the highest permission of each player. Existing saves are repaired when they are loaded.
+        Map<UUID, NetworkMember> members = new LinkedHashMap<>();
         NBTTagList list = nbt.getTagList(PLAYER_LIST, Constants.NBT.TAG_COMPOUND);
         for(int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound c = list.getCompoundTagAt(i);
-            a.add(new NetworkMember(c));
+            NetworkMember member = new NetworkMember(c);
+            NetworkMember old = members.get(member.getPlayerUUID());
+            if(old == null || member.getAccessPermission().getPriority() > old.getAccessPermission().getPriority()) {
+                members.put(member.getPlayerUUID(), member);
+            }
         }
-        network.setSetting(NetworkSettings.NETWORK_PLAYERS, a);
+        network.setSetting(NetworkSettings.NETWORK_PLAYERS, new ArrayList<>(members.values()));
     }
 
     public static NBTTagCompound writePlayers(IFluxNetwork network, @Nonnull NBTTagCompound nbt) {

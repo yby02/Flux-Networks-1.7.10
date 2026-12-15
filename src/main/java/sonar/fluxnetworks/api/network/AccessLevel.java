@@ -33,6 +33,25 @@ public enum AccessLevel {
         return this != NONE;
     }
 
+    /**
+     * Higher value means more rights. Used when corrupted saves contain the same player more than
+     * once (old versions could add a member twice) and the entries have to be merged.
+     */
+    public int getPriority() {
+        switch (this) {
+            case OWNER:
+                return 5;
+            case SUPER_ADMIN:
+                return 4;
+            case ADMIN:
+                return 3;
+            case USER:
+                return 2;
+            default:
+                return 1;
+        }
+    }
+
     public boolean canEdit() {
         return canAccess() && this != USER;
     }

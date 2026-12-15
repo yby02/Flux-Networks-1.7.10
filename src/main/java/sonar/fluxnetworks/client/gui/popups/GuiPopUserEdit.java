@@ -32,44 +32,40 @@ public class GuiPopUserEdit extends GuiPopCore<GuiTabMembers> {
         popButtons.clear();
         boolean editPermission = host.accessPermission.canEdit();
         boolean ownerPermission = host.accessPermission.canDelete();
-        if(host.selectedPlayer.getAccessPermission() != AccessLevel.OWNER && editPermission) {
+        AccessLevel targetAccess = host.selectedPlayer.getAccessPermission();
+        if(targetAccess != AccessLevel.OWNER && editPermission) {
+            // Always show every action and just disable the ones that are not allowed for the
+            // current state. The old popup only showed the next single step, so after adding a
+            // user the "set admin" button was invisible until the popup was reopened.
+            int i = 0;
             String text;
             int length;
-            int i = 0;
-            if (host.selectedPlayer.getAccessPermission() == AccessLevel.NONE || host.selectedPlayer.getAccessPermission() == AccessLevel.SUPER_ADMIN) {
-                text = FluxTranslate.SET_USER.t();
-                length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
-                popButtons.add(new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 0));
-                if(host.selectedPlayer.getAccessPermission() == AccessLevel.SUPER_ADMIN && ownerPermission) {
-                    text = FluxTranslate.TRANSFER_OWNERSHIP.t();
-                    length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
-                    transferOwnership = new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 4).setUnclickable().setTextColor(0xffaa00aa);
-                    popButtons.add(transferOwnership);
-                }
-            } else {
-                if(ownerPermission) {
-                    if (host.selectedPlayer.getAccessPermission() == AccessLevel.USER) {
-                        text = FluxTranslate.SET_ADMIN.t();
-                        length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
-                        popButtons.add(new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 1));
-                    } else if(host.selectedPlayer.getAccessPermission() == AccessLevel.ADMIN) {
-                        text = FluxTranslate.SET_USER.t();
-                        length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
-                        popButtons.add(new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 2));
-                    }
-                }
-                if(!host.selectedPlayer.getAccessPermission().canEdit() || ownerPermission) {
-                    text = FluxTranslate.CANCEL_MEMBERSHIP.t();
-                    length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
-                    popButtons.add(new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 3).setTextColor(0xffff5555));
-                }
-                if(ownerPermission) {
-                    text = FluxTranslate.TRANSFER_OWNERSHIP.t();
-                    length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
-                    transferOwnership = new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 4).setUnclickable().setTextColor(0xffaa00aa);
-                    popButtons.add(transferOwnership);
-                }
-            }
+
+            // type 0 adds a stranger, type 2 turns an existing admin back into a user
+            text = FluxTranslate.SET_USER.t();
+            length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
+            NormalButton setUser = new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12,
+                    targetAccess == AccessLevel.ADMIN ? 2 : 0);
+            setUser.clickable = targetAccess == AccessLevel.NONE || targetAccess == AccessLevel.SUPER_ADMIN
+                    || (targetAccess == AccessLevel.ADMIN && ownerPermission);
+            popButtons.add(setUser);
+
+            text = FluxTranslate.SET_ADMIN.t();
+            length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
+            NormalButton setAdmin = new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 1);
+            setAdmin.clickable = targetAccess == AccessLevel.USER && ownerPermission;
+            popButtons.add(setAdmin);
+
+            text = FluxTranslate.CANCEL_MEMBERSHIP.t();
+            length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
+            NormalButton cancel = new NormalButton(text, 88 - length / 2, 76 + 16 * i++, length, 12, 3).setTextColor(0xffff5555);
+            cancel.clickable = targetAccess == AccessLevel.USER || (targetAccess == AccessLevel.ADMIN && ownerPermission);
+            popButtons.add(cancel);
+
+            text = FluxTranslate.TRANSFER_OWNERSHIP.t();
+            length = Math.max(64, fontRendererObj.getStringWidth(text) + 4);
+            transferOwnership = new NormalButton(text, 88 - length / 2, 76 + 16 * i, length, 12, 4).setUnclickable().setTextColor(0xffaa00aa);
+            popButtons.add(transferOwnership);
         }
     }
     @Override
@@ -91,9 +87,16 @@ public class GuiPopUserEdit extends GuiPopCore<GuiTabMembers> {
     @Override
     public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
         super.mouseClicked(mouseX, mouseY, mouseButton);
+        if(mouseButton != 0) {
+            return;
+        }
         for(NormalButton button : popButtons) {
             if(button.clickable && button.isMouseHovered(mc, mouseX - guiLeft, mouseY - guiTop)) {
                 PacketHandler.network.sendToServer(new PacketGeneral.GeneralMessage(PacketGeneralType.CHANGE_PERMISSION, PacketGeneralHandler.getChangePermissionPacket(host.network.getNetworkID(), host.selectedPlayer.getPlayerUUID(), button.id)));
+                // Close the popup so a second click cannot send the same change again before the
+                // server has updated the member list (the old duplicate-member bug).
+                host.closePopUp();
+                return;
             }
         }
     }
@@ -106,7 +109,8 @@ public class GuiPopUserEdit extends GuiPopCore<GuiTabMembers> {
         if(transferOwnership != null) {
             if (keyCode == 42) {
                 transferOwnershipCount++;
-                if (transferOwnershipCount > 1) {
+                if (transferOwnershipCount > 1 && host.accessPermission.canDelete()
+                        && host.selectedPlayer.getAccessPermission() != AccessLevel.NONE) {
                     transferOwnership.clickable = true;
                 }
             } else {

@@ -14,7 +14,6 @@ import sonar.fluxnetworks.common.event.FluxConnectionEvent;
 
 import javax.annotation.Nonnull;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * This class represents a Flux Network on logical server
@@ -124,7 +123,24 @@ public class FluxNetworkServer extends FluxNetworkBase {
                 return AccessLevel.SUPER_ADMIN;
             }
         }
-        return network_players.getValue().stream().collect(Collectors.toMap(NetworkMember::getPlayerUUID, NetworkMember::getAccessPermission)).getOrDefault(EntityPlayer.func_146094_a(player.getGameProfile()), network_security.getValue().isEncrypted() ? AccessLevel.NONE : AccessLevel.USER);
+        UUID uuid = EntityPlayer.func_146094_a(player.getGameProfile());
+        // The network owner is always the owner, even if the member list is missing or corrupted.
+        if (uuid.equals(network_owner.getValue())) {
+            return AccessLevel.OWNER;
+        }
+        // Do not use Collectors.toMap here: duplicate entries for one player used to throw an
+        // IllegalStateException and made the whole network unusable. Pick the highest permission.
+        AccessLevel best = null;
+        for (NetworkMember member : network_players.getValue()) {
+            if (uuid.equals(member.getPlayerUUID())
+                    && (best == null || member.getAccessPermission().getPriority() > best.getPriority())) {
+                best = member.getAccessPermission();
+            }
+        }
+        if (best != null) {
+            return best;
+        }
+        return network_security.getValue().isEncrypted() ? AccessLevel.NONE : AccessLevel.USER;
     }
 
     @Override
@@ -189,7 +205,17 @@ public class FluxNetworkServer extends FluxNetworkBase {
 
     @Override
     public Optional<NetworkMember> getValidMember(UUID player) {
-        return network_players.getValue().stream().filter(f -> f.getPlayerUUID().equals(player)).findFirst();
+        if (player == null) {
+            return Optional.empty();
+        }
+        NetworkMember best = null;
+        for (NetworkMember member : network_players.getValue()) {
+            if (player.equals(member.getPlayerUUID())
+                    && (best == null || member.getAccessPermission().getPriority() > best.getAccessPermission().getPriority())) {
+                best = member;
+            }
+        }
+        return Optional.ofNullable(best);
     }
 
     public void markLiteSettingChanged(IFluxConnector flux) {

@@ -197,60 +197,110 @@ public class PacketGeneralHandler {
 
             IFluxNetwork network = FluxNetworkCache.instance.getNetwork(networkID);
             if (!network.isInvalid()) {
-                if (network.getMemberPermission(player).canEdit()) {
-                    // Create new member
-                    if(type == 0) {
-                        EntityPlayer player1 = FluxUtils.getPlayerByUUID(playerChanged);
-                        //noinspection ConstantConditions
-                        if(player1 != null) {
-                            NetworkMember newMember = NetworkMember.createNetworkMember(player1, AccessLevel.USER);
-                            network.getSetting(NetworkSettings.NETWORK_PLAYERS).add(newMember);
-                            PacketHandler.network.sendTo(new PacketFeedback.FeedbackMessage(EnumFeedbackInfo.SUCCESS), (EntityPlayerMP) player);
-                            return new PacketNetworkUpdate.NetworkUpdateMessage(Lists.newArrayList(network), NBTType.NETWORK_PLAYERS);
-                        }
-                        return new PacketFeedback.FeedbackMessage(EnumFeedbackInfo.INVALID_USER);
-                    } else {
-                        Optional<NetworkMember> settings = network.getValidMember(playerChanged);
-                        if (settings.isPresent()) {
-                            NetworkMember p = settings.get();
-                            if (type == 1) {
-                                p.setAccessPermission(AccessLevel.ADMIN);
-                            } else if(type == 2) {
-                                p.setAccessPermission(AccessLevel.USER);
-                            } else if(type == 3) {
-                                network.getSetting(NetworkSettings.NETWORK_PLAYERS).remove(p);
-                            } else if(type == 4) {
-                                /*network.getSetting(NetworkSettings.NETWORK_PLAYERS).stream()
-                                        .filter(f -> f.getAccessPermission().canDelete()).findFirst().ifPresent(s -> s.setAccessPermission(AccessPermission.USER));*/
-                                network.getSetting(NetworkSettings.NETWORK_PLAYERS).removeIf(f -> f.getAccessPermission().canDelete());
-                                network.setSetting(NetworkSettings.NETWORK_OWNER, playerChanged);
-                                p.setAccessPermission(AccessLevel.OWNER);
-                            }
-                            PacketHandler.network.sendTo(new PacketFeedback.FeedbackMessage(EnumFeedbackInfo.SUCCESS), (EntityPlayerMP) player);
-                            return new PacketNetworkUpdate.NetworkUpdateMessage(Lists.newArrayList(network), NBTType.NETWORK_PLAYERS);
-                        } else if(type == 4) {
-                            EntityPlayer player1 = FluxUtils.getPlayerByUUID(playerChanged);
-                            //noinspection ConstantConditions
-                            if(player1 != null) {
-                                /*network.getSetting(NetworkSettings.NETWORK_PLAYERS).stream()
-                                        .filter(f -> f.getAccessPermission().canDelete()).findFirst().ifPresent(s -> s.setAccessPermission(AccessPermission.USER));*/
-                                network.getSetting(NetworkSettings.NETWORK_PLAYERS).removeIf(f -> f.getAccessPermission().canDelete());
-                                NetworkMember newMember = NetworkMember.createNetworkMember(player1, AccessLevel.OWNER);
-                                network.getSetting(NetworkSettings.NETWORK_PLAYERS).add(newMember);
-                                network.setSetting(NetworkSettings.NETWORK_OWNER, playerChanged);
-                                PacketHandler.network.sendTo(new PacketFeedback.FeedbackMessage(EnumFeedbackInfo.SUCCESS), (EntityPlayerMP) player);
-                                return new PacketNetworkUpdate.NetworkUpdateMessage(Lists.newArrayList(network), NBTType.NETWORK_PLAYERS);
-                            }
-                            return new PacketFeedback.FeedbackMessage(EnumFeedbackInfo.INVALID_USER);
-                        }
-                        return new PacketFeedback.FeedbackMessage(EnumFeedbackInfo.INVALID_USER);
-                    }
+                EnumFeedbackInfo feedbackInfo = changePermission(network, player, playerChanged, type);
+                if (feedbackInfo == EnumFeedbackInfo.SUCCESS) {
+                    PacketHandler.network.sendTo(new PacketFeedback.FeedbackMessage(feedbackInfo), (EntityPlayerMP) player);
+                    return new PacketNetworkUpdate.NetworkUpdateMessage(Lists.newArrayList(network), NBTType.NETWORK_PLAYERS);
                 } else {
-                    return new PacketFeedback.FeedbackMessage(EnumFeedbackInfo.NO_ADMIN);
+                    return new PacketFeedback.FeedbackMessage(feedbackInfo);
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * Applies a membership change and returns the feedback for the acting player. Kept separate from
+     * the packet code so it can also be covered by the dev self test.
+     */
+    public static EnumFeedbackInfo changePermission(IFluxNetwork network, EntityPlayer player, UUID playerChanged, int type) {
+        AccessLevel senderAccess = network.getMemberPermission(player);
+        if (!senderAccess.canEdit()) {
+            return EnumFeedbackInfo.NO_ADMIN;
+        }
+        if (type < 0 || type > 4) {
+            return EnumFeedbackInfo.INVALID_USER;
+        }
+
+        List<NetworkMember> members = network.getSetting(NetworkSettings.NETWORK_PLAYERS);
+        Optional<NetworkMember> existing = network.getValidMember(playerChanged);
+
+        if (type == 0) {
+            // Add a new user. A duplicated/outdated request (for example from a double click) must
+            // never add the same player a second time: that broke the permission lookup.
+            if (existing.isPresent()) {
+                return EnumFeedbackInfo.SUCCESS;
+            }
+            EntityPlayer target = FluxUtils.getPlayerByUUID(playerChanged);
+            if (target == null) {
+                return EnumFeedbackInfo.INVALID_USER;
+            }
+            members.add(NetworkMember.createNetworkMember(target, AccessLevel.USER));
+            return EnumFeedbackInfo.SUCCESS;
+        }
+
+        if (type == 4) {
+            // Only the owner may transfer ownership.
+            if (!senderAccess.canDelete()) {
+                return EnumFeedbackInfo.NO_OWNER;
+            }
+            if (existing.isPresent()) {
+                if (existing.get().getAccessPermission() == AccessLevel.OWNER) {
+                    return EnumFeedbackInfo.INVALID_USER;
+                }
+            }
+            NetworkMember newOwner;
+            if (existing.isPresent()) {
+                newOwner = existing.get();
+                newOwner.setAccessPermission(AccessLevel.OWNER);
+            } else {
+                EntityPlayer onlineTarget = FluxUtils.getPlayerByUUID(playerChanged);
+                if (onlineTarget == null) {
+                    return EnumFeedbackInfo.INVALID_USER;
+                }
+                newOwner = NetworkMember.createNetworkMember(onlineTarget, AccessLevel.OWNER);
+            }
+            // Remove the old owner(s) and duplicate entries of the new owner, leaving exactly one entry.
+            NetworkMember owner = newOwner;
+            members.removeIf(m -> m != owner && (m.getAccessPermission().canDelete() || playerChanged.equals(m.getPlayerUUID())));
+            if (!members.contains(owner)) {
+                members.add(owner);
+            }
+            network.setSetting(NetworkSettings.NETWORK_OWNER, playerChanged);
+            return EnumFeedbackInfo.SUCCESS;
+        }
+
+        if (!existing.isPresent()) {
+            return EnumFeedbackInfo.INVALID_USER;
+        }
+        NetworkMember member = existing.get();
+        AccessLevel targetAccess = member.getAccessPermission();
+        // The owner cannot be demoted or removed; ownership has to be transferred instead.
+        if (targetAccess == AccessLevel.OWNER) {
+            return EnumFeedbackInfo.INVALID_USER;
+        }
+        switch (type) {
+            case 1: // admin
+                if (!senderAccess.canDelete()) {
+                    return EnumFeedbackInfo.NO_OWNER;
+                }
+                member.setAccessPermission(AccessLevel.ADMIN);
+                return EnumFeedbackInfo.SUCCESS;
+            case 2: // user
+                if (targetAccess == AccessLevel.ADMIN && !senderAccess.canDelete()) {
+                    return EnumFeedbackInfo.NO_OWNER;
+                }
+                member.setAccessPermission(AccessLevel.USER);
+                return EnumFeedbackInfo.SUCCESS;
+            case 3: // cancel membership
+                if (targetAccess == AccessLevel.ADMIN && !senderAccess.canDelete()) {
+                    return EnumFeedbackInfo.NO_OWNER;
+                }
+                members.removeIf(m -> playerChanged.equals(m.getPlayerUUID()));
+                return EnumFeedbackInfo.SUCCESS;
+            default:
+                return EnumFeedbackInfo.INVALID_USER;
+        }
     }
 
     public static NBTTagCompound getChangeWirelessPacket(int networkID, int wirelessMode) {

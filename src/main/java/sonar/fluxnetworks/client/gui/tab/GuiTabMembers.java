@@ -23,7 +23,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 
 public class GuiTabMembers extends GuiTabPages<NetworkMember> {
 
@@ -53,6 +52,9 @@ public class GuiTabMembers extends GuiTabPages<NetworkMember> {
             fontRendererObj.drawString(str2, 158 - fontRendererObj.getStringWidth(str2), 10, 0xffffff);
             fontRendererObj.drawString(FluxTranslate.SORT_BY.t() + ": " + EnumChatFormatting.AQUA + FluxTranslate.SORTING_SMART.t(), 19, 10, 0xffffff);
             super.drawForegroundLayer(mouseX, mouseY);
+            if (!hasActivePopup()) {
+                drawCenteredString(fontRendererObj, EnumChatFormatting.RED + FluxNetworks.proxy.getFeedback(false).getInfo(), 88, 152, 0xffffff);
+            }
         } else {
             super.drawForegroundLayer(mouseX, mouseY);
             renderNavigationPrompt(FluxTranslate.ERROR_NO_SELECTED.t(), FluxTranslate.TAB_SELECTION.t());
@@ -157,15 +159,7 @@ public class GuiTabMembers extends GuiTabPages<NetworkMember> {
         if(timer % 2 == 0) {
             refreshPages(network.getSetting(NetworkSettings.NETWORK_PLAYERS));
             if(FluxNetworks.proxy.getFeedback(true) == EnumFeedbackInfo.SUCCESS) {
-                if(hasActivePopup()) {
-                    Optional<NetworkMember> n = elements.stream().filter(f -> f.getPlayerUUID().equals(selectedPlayer.getPlayerUUID())).findFirst();
-                    if (n.isPresent()) {
-                        selectedPlayer = n.get();
-                        openPopUp(new GuiPopUserEdit(this, player, connector));
-                    } else {
-                        closePopUp();
-                    }
-                }
+                // The edit popup closes itself after sending a change, so only clear the marker.
                 FluxNetworks.proxy.setFeedback(EnumFeedbackInfo.NONE, true);
             }
         }
