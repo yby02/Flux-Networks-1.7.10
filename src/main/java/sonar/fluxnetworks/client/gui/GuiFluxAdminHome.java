@@ -80,7 +80,7 @@ public class GuiFluxAdminHome extends GuiTabCore {
         super.updateScreen();
         if(timer == 0) {
             PacketHandler.network.sendToServer(new PacketNetworkUpdateRequest.UpdateRequestMessage(network.getNetworkID(), NBTType.NETWORK_GENERAL));
-            PacketHandler.network.sendToServer(new PacketPermissionRequest.PermissionRequestMessage(network.getNetworkID(), player.getUniqueID()));
+            PacketHandler.network.sendToServer(new PacketPermissionRequest.PermissionRequestMessage(network.getNetworkID(), getSelfUUID()));
         }
         timer++;
         timer %= 100;

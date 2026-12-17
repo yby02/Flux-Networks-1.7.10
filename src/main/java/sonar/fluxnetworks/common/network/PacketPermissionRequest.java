@@ -22,7 +22,9 @@ public class PacketPermissionRequest implements IMessageHandler<PacketPermission
         // UUID can differ from the server-side one (offline mode, UUID forwarding), and trusting
         // the UUID written by the client made the owner's GUI access level NONE.
         EntityPlayer player = FluxNetworks.proxy.getPlayer(ctx);
-        return new PacketGUIPermission.GUIPermissionMessage((network.isInvalid() || player == null) ? AccessLevel.NONE : network.getMemberPermission(player));
+        UUID self = player == null ? null : EntityPlayer.func_146094_a(player.getGameProfile());
+        AccessLevel access = (network.isInvalid() || player == null) ? AccessLevel.NONE : network.getMemberPermission(player);
+        return new PacketGUIPermission.GUIPermissionMessage(access, self);
     }
 
     public static class PermissionRequestMessage implements IMessage {

@@ -109,7 +109,7 @@ public class GuiTabMembers extends GuiTabPages<NetworkMember> {
         mc.getTextureManager().bindTexture(GuiDraw.GUI_BAR);
         drawTexturedModalRect(x, y, 0, 16, elementWidth, elementHeight);
 
-        if(element.getPlayerUUID().equals(player.getUniqueID())) {
+        if(element.getPlayerUUID().equals(getSelfUUID())) {
             drawRect(x - 4, y + 1, x - 2, y + elementHeight - 1, 0xccffffff);
             drawRect(x + elementWidth + 2, y + 1, x + elementWidth + 4, y + elementHeight - 1, 0xccffffff);
         }
@@ -129,7 +129,7 @@ public class GuiTabMembers extends GuiTabPages<NetworkMember> {
         GlStateManager.pushMatrix();
         List<String> strings = new ArrayList<>();
         strings.add(FluxTranslate.USERNAME.t() + ": " + EnumChatFormatting.AQUA + element.getCachedName());
-        String permission = element.getAccessPermission().getName() + (element.getPlayerUUID().equals(player.getUniqueID()) ? " (" + FluxTranslate.YOU.t() + ")" : "");
+        String permission = element.getAccessPermission().getName() + (element.getPlayerUUID().equals(getSelfUUID()) ? " (" + FluxTranslate.YOU.t() + ")" : "");
         strings.add(FluxTranslate.ACCESS.t() + ": " + EnumChatFormatting.RESET + permission);
         //strings.add(EnumChatFormatting.GRAY + "UUID: " + EnumChatFormatting.RESET + element.getPlayerUUID().toString());
         /*if(element.getPlayerUUID().equals(player.getUniqueID())) {
@@ -164,7 +164,7 @@ public class GuiTabMembers extends GuiTabPages<NetworkMember> {
             }
         }
         if(timer == 0) {
-            PacketHandler.network.sendToServer(new PacketPermissionRequest.PermissionRequestMessage(network.getNetworkID(), player.getUniqueID()));
+            PacketHandler.network.sendToServer(new PacketPermissionRequest.PermissionRequestMessage(network.getNetworkID(), getSelfUUID()));
         }
         if(timer % 2 == 0) {
             refreshPages(network.getSetting(NetworkSettings.NETWORK_PLAYERS));

@@ -23,6 +23,8 @@ public class FluxNetworkCache {
     /** Client Cache **/
     public Map<Integer, IFluxNetwork> networks = new HashMap<>();
     public boolean superAdminClient = false;
+    /** UUID the server uses for the local player; null until a permission reply provides it. */
+    public volatile UUID clientPlayerUUID;
 
     public void clearNetworks() {
         FluxNetworkData.clear();
@@ -31,6 +33,7 @@ public class FluxNetworkCache {
     public void clearClientCache() {
         networks.clear();
         superAdminClient = false;
+        clientPlayerUUID = null;
     }
 
     public boolean hasSpaceLeft(EntityPlayer player) {

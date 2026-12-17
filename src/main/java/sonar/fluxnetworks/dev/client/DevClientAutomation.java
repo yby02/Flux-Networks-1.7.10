@@ -455,7 +455,7 @@ public final class DevClientAutomation {
         }));
         step("permission: admin", 20, () -> send(new sonar.fluxnetworks.common.network.PacketGeneral.GeneralMessage(sonar.fluxnetworks.common.network.PacketGeneralType.CHANGE_PERMISSION,
                 PacketGeneralHandler.getChangePermissionPacket(packetNetwork, PERMISSION_TARGET, 1))));
-        step("check admin", 0, () -> DevServerTasks.submit(() -> {
+        step("check admin", 10, () -> DevServerTasks.submit(() -> {
             List<NetworkMember> members = FluxNetworkCache.instance.getNetwork(packetNetwork).getSetting(NetworkSettings.NETWORK_PLAYERS);
             long count = 0;
             boolean admin = false;
@@ -469,7 +469,7 @@ public final class DevClientAutomation {
         }));
         step("permission: user", 20, () -> send(new sonar.fluxnetworks.common.network.PacketGeneral.GeneralMessage(sonar.fluxnetworks.common.network.PacketGeneralType.CHANGE_PERMISSION,
                 PacketGeneralHandler.getChangePermissionPacket(packetNetwork, PERMISSION_TARGET, 2))));
-        step("check user", 0, () -> DevServerTasks.submit(() -> {
+        step("check user", 10, () -> DevServerTasks.submit(() -> {
             List<NetworkMember> members = FluxNetworkCache.instance.getNetwork(packetNetwork).getSetting(NetworkSettings.NETWORK_PLAYERS);
             boolean user = members.stream().anyMatch(m -> m.getPlayerUUID().equals(PERMISSION_TARGET)
                     && m.getAccessPermission() == AccessLevel.USER);
@@ -492,8 +492,12 @@ public final class DevClientAutomation {
         step("permission request", 20, () -> send(new sonar.fluxnetworks.common.network.PacketPermissionRequest.PermissionRequestMessage(packetNetwork, new UUID(0, 0))));
         step("check permission", 0, () -> {
             GuiScreen screen = mc().currentScreen;
-            result(screen instanceof GuiFluxCore && ((GuiFluxCore) screen).accessPermission == sonar.fluxnetworks.api.network.AccessLevel.OWNER,
-                    "permission request: GUI access " + (screen instanceof GuiFluxCore ? ((GuiFluxCore) screen).accessPermission : describe(screen)));
+            GuiFluxCore gui = screen instanceof GuiFluxCore ? (GuiFluxCore) screen : null;
+            UUID own = mc().thePlayer.getUniqueID();
+            boolean ok = gui != null && gui.accessPermission == AccessLevel.OWNER
+                    && own.equals(gui.selfUUID) && own.equals(FluxNetworkCache.instance.clientPlayerUUID);
+            result(ok, "permission request: GUI access " + (gui != null ? gui.accessPermission : describe(screen))
+                    + " self " + (gui != null ? gui.selfUUID : null));
             mc().thePlayer.closeScreen();
         });
         // super admin toggle (PacketActivateSuperAdmin, answered with PacketSuperAdmin)

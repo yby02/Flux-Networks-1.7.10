@@ -32,6 +32,7 @@ import net.minecraft.util.EnumChatFormatting;
 import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.List;
+import java.util.UUID;
 
 public abstract class GuiFluxCore extends GuiPopUpHost {
 
@@ -41,7 +42,9 @@ public abstract class GuiFluxCore extends GuiPopUpHost {
     protected List<SlidedSwitchButton> switches = Lists.newArrayList();
 
     public IFluxNetwork network;
-    public AccessLevel accessPermission = AccessLevel.NONE;
+    public volatile AccessLevel accessPermission = AccessLevel.NONE;
+    /** UUID the server uses for the local player; learned from the permission reply. */
+    public volatile UUID selfUUID;
     protected boolean networkValid;
     private int timer1;
 
@@ -49,6 +52,15 @@ public abstract class GuiFluxCore extends GuiPopUpHost {
         super(player, connector);
         this.network = FluxNetworkCache.instance.getClientNetwork(connector.getNetworkID());
         this.networkValid = !network.isInvalid();
+        this.selfUUID = FluxNetworkCache.instance.clientPlayerUUID;
+    }
+
+    /**
+     * @return the UUID used by the server for this player, or the client-side UUID when talking to
+     * an older server that does not send it
+     */
+    public UUID getSelfUUID() {
+        return selfUUID != null ? selfUUID : player.getUniqueID();
     }
 
     @Override
