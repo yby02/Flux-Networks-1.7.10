@@ -486,9 +486,10 @@ public final class DevClientAutomation {
                 PacketGeneralHandler.getChangePermissionPacket(packetNetwork, mc().thePlayer.getUniqueID(), 1))));
         step("check owner self", 0, () -> DevServerTasks.submit(() -> result(FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer())
                 == AccessLevel.OWNER, "owner self-demotion: player is " + FluxNetworkCache.instance.getNetwork(packetNetwork).getMemberPermission(serverPlayer()))));
-        // the permission request needs an open GUI (PacketGUIPermission sets its access level)
+        // the permission request needs an open GUI (PacketGUIPermission sets its access level);
+        // the server must use the sender, not the UUID written into the packet
         step("open plug gui", 30, () -> DevServerTasks.submit(() -> serverPlayer().openGui(FluxNetworks.instance, 0, serverPlayer().worldObj, ox, oy, oz)));
-        step("permission request", 20, () -> send(new sonar.fluxnetworks.common.network.PacketPermissionRequest.PermissionRequestMessage(packetNetwork, mc().thePlayer.getUniqueID())));
+        step("permission request", 20, () -> send(new sonar.fluxnetworks.common.network.PacketPermissionRequest.PermissionRequestMessage(packetNetwork, new UUID(0, 0))));
         step("check permission", 0, () -> {
             GuiScreen screen = mc().currentScreen;
             result(screen instanceof GuiFluxCore && ((GuiFluxCore) screen).accessPermission == sonar.fluxnetworks.api.network.AccessLevel.OWNER,

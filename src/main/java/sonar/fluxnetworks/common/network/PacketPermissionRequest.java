@@ -1,12 +1,11 @@
 package sonar.fluxnetworks.common.network;
 
-import sonar.fluxnetworks.common.core.FluxUtils;
+import sonar.fluxnetworks.FluxNetworks;
 import sonar.fluxnetworks.api.network.AccessLevel;
 import sonar.fluxnetworks.api.network.IFluxNetwork;
 import sonar.fluxnetworks.common.connection.FluxNetworkCache;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.EntityPlayer;
-import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.MessageContext;
@@ -19,13 +18,17 @@ public class PacketPermissionRequest implements IMessageHandler<PacketPermission
     @Override
     public IMessage onMessage(PermissionRequestMessage message, MessageContext ctx) {
         IFluxNetwork network = FluxNetworkCache.instance.getNetwork(message.networkID);
-        EntityPlayer player = FluxUtils.getPlayerByUUID(message.uuid);
+        // Use the player that actually sent the packet. On dedicated servers the client-side
+        // UUID can differ from the server-side one (offline mode, UUID forwarding), and trusting
+        // the UUID written by the client made the owner's GUI access level NONE.
+        EntityPlayer player = FluxNetworks.proxy.getPlayer(ctx);
         return new PacketGUIPermission.GUIPermissionMessage((network.isInvalid() || player == null) ? AccessLevel.NONE : network.getMemberPermission(player));
     }
 
     public static class PermissionRequestMessage implements IMessage {
 
         public int networkID;
+        /** Kept for packet compatibility; the server ignores it and uses the sender instead. */
         public UUID uuid;
 
         public PermissionRequestMessage() {

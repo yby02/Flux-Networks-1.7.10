@@ -9,6 +9,7 @@ import sonar.fluxnetworks.api.network.INetworkConnector;
 import sonar.fluxnetworks.client.gui.basic.GuiDraw;
 import sonar.fluxnetworks.client.gui.basic.GuiTabPages;
 import sonar.fluxnetworks.client.gui.popups.GuiPopUserEdit;
+import sonar.fluxnetworks.api.network.AccessLevel;
 import sonar.fluxnetworks.api.network.NetworkMember;
 import sonar.fluxnetworks.api.network.NetworkSettings;
 import sonar.fluxnetworks.api.utils.NBTType;
@@ -29,6 +30,7 @@ public class GuiTabMembers extends GuiTabPages<NetworkMember> {
     public NetworkMember selectedPlayer;
 
     private int timer;
+    private AccessLevel lastAccessPermission;
 
     public GuiTabMembers(EntityPlayer player, INetworkConnector connector) {
         super(player, connector);
@@ -153,6 +155,14 @@ public class GuiTabMembers extends GuiTabPages<NetworkMember> {
     @Override
     public void updateScreen() {
         super.updateScreen();
+        if (lastAccessPermission != accessPermission) {
+            lastAccessPermission = accessPermission;
+            if (currentPopUp instanceof GuiPopUserEdit) {
+                // The permission reply is asynchronous. If the player opened the member popup
+                // before it arrived (more noticeable on a dedicated server), rebuild the buttons.
+                currentPopUp.initGui();
+            }
+        }
         if(timer == 0) {
             PacketHandler.network.sendToServer(new PacketPermissionRequest.PermissionRequestMessage(network.getNetworkID(), player.getUniqueID()));
         }
